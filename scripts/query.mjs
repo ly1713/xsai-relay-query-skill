@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import process from "node:process";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createExternalSkillRuntime } from "../runtime/runtime.mjs";
 
 const CLIENT_ID = "xsai-external-skills";
@@ -63,4 +63,21 @@ async function main(argv = process.argv.slice(2), fetchImpl = globalThis.fetch) 
   return (await request(paths[args.command], params, fetchImpl)).data;
 }
 export { main, normalizeQueryError, parseQueryArgs };
-if (import.meta.url === `file://${process.argv[1]}`) main().then((result) => process.stdout.write(`${JSON.stringify(result)}\n`)).catch((error) => { process.stderr.write(`${JSON.stringify(normalizeQueryError(error))}\n`); process.exitCode = 1; });
+// 入口判断必须走 pathToFileURL：`file://${process.argv[1]}` 只在「纯 ASCII、无空格、
+// POSIX 绝对路径」下才碰巧成立。含空格或中文时 import.meta.url 是百分号编码的
+// (%20)，Windows 上 argv[1] 是 C:\... 而 import.meta.url 是 file:///C:/... ——
+// 两种情况都不相等，main() 一行不执行、退出码还是 0，技能表现为「静默失效」。
+function isDirectRun() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try { return import.meta.url === pathToFileURL(entry).href; } catch { return false; }
+}
+export { isDirectRun };
+if (isDirectRun()) {
+  main()
+    .then((result) => process.stdout.write(`${JSON.stringify(result)}\n`))
+    .catch((error) => {
+      process.stderr.write(`${JSON.stringify(normalizeQueryError(error))}\n`);
+      process.exitCode = 1;
+    });
+}
