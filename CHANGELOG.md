@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.1 - 2026-12-09
+
+- 仓库归属迁移到 `ly1713`。上游账号 `lianying1716` 已封禁，其名下仓库不可访问；
+  `package.json` 的 `repositorySlug` 与 `plugin-catalog.json` 里的 `repository` /
+  `install_payload.repo` 指向新仓库，`git_ref` 同步为 `v1.3.1`。
+- 本次无行为变更：该技能没有独立的 CLI 入口判断，逻辑在 `scripts/query.mjs` 里直接执行，
+  不受入口守卫那类问题影响；发版只为元数据对齐。
+
 ## 1.3.0 - 2026-09-17
 
 - **修掉「在星算助手里授权过了，到 Codex/Claude 里用还要再授权一次」**：授权状态目录是按
