@@ -7,9 +7,9 @@
   "official_badge": "星算官方",
   "auth": "oauth",
   "icon_url": "/images/desktop/xsai-relay-query-skill.png",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "repository": "ly1713/xsai-relay-query-skill",
-  "git_ref": "v1.4.0",
+  "git_ref": "v1.4.1",
   "install_payload": {
     "repo": "ly1713/xsai-relay-query-skill",
     "path": ".",
@@ -21,7 +21,7 @@
       "runtime/package.json"
     ]
   },
-  "runtime_version": "0.6.0",
+  "runtime_version": "0.7.0",
   "minimum_node": ">=18",
   "install_mode": "github_repo_root",
   "desktop_source_untouched": true

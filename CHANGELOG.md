@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1 - 2026-12-14
+
+- **命令行 24 小时无感版本提醒**：`runtime/runtime.mjs` 升级至 `0.7.0`（与生图/视频技能逐字节一致），在 `models`、`balance` 与 `auth status` 中每 24 小时最多静默检查一次星算插件目录版本（1.5 秒超时、断网/失败静默忽略、本地缓存于授权状态目录的 `update-check.json`、`XSAI_DISABLE_UPDATE_CHECK=1` 可关闭）；发现新版时附带 `update_notice` 字段，由 Agent 先完成查询后再顺带提醒升级。
+- **元数据与测试**：`scripts/query.mjs` 导出 `SKILL_VERSION = "1.4.1"`，`SKILL.md` 新增版本更新提示约定，`test/auth-runtime.test.mjs` 补齐版本检查、24 小时缓存与降级测试。
+
 ## 1.4.0 - 2026-12-14
 
 - **OAuth 授权运行时升级至 `0.6.0`**：与生图/视频技能逐字节一致，统一 `auth status`/`login`/`logout` 状态机、跨进程原子锁 `.auth.lock`/`.login.lock` 与死锁回收、`refresh_in_flight` 崩溃恢复保护、跨源防 `refresh_token` 泄露、设备轮询瞬断重试、双官方源对称信任、内存缓存状态键校验与 401 自动清理重试。
