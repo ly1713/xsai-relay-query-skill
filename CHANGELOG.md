@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 - 2026-12-14
+
+- **OAuth 授权运行时升级至 `0.6.0`**：与生图/视频技能逐字节一致，统一 `auth status`/`login`/`logout` 状态机、跨进程原子锁 `.auth.lock`/`.login.lock` 与死锁回收、`refresh_in_flight` 崩溃恢复保护、跨源防 `refresh_token` 泄露、设备轮询瞬断重试、双官方源对称信任、内存缓存状态键校验与 401 自动清理重试。
+- **请求层根源统一**：`scripts/query.mjs` 迁移至 `runtime.authorizedRequest()` 并复用统一错误与 `scope` 归一化，补齐 403 `scope_required`、401 失效恢复与信任源校验，消除脚本与 `runtime` 重复逻辑。
+- **元数据与文档补齐**：`plugin-catalog.json` 补齐缺失的 `"auth": "oauth"` 声明；`SKILL.md` 补齐 `auth status`/`logout`、两行登录 JSON 及未登录/授权失效说明。
+- **测试覆盖与 Windows 兼容**：新增 `test/auth-runtime.test.mjs`（全部 9 项用例），`npm test` 显式列出全部测试文件以兼容 Windows。
+
 ## 1.3.2 - 2026-12-09
 
 - **修掉「敲了命令什么都没发生」**：`scripts/query.mjs` 最后一行的入口判断一直是
