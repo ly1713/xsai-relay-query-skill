@@ -16,6 +16,7 @@ const FULL_SCOPES = ["media.list_models", "media.read_capabilities", "media.quer
 const runtime = createExternalSkillRuntime({
   clientId: CLIENT_ID,
   consumerClientId: CONSUMER_CLIENT_ID,
+  cliCommand: "node scripts/query.mjs",
   defaultBaseUrl: BASE_URL,
   defaultAuthBaseUrl: AUTH_BASE_URL,
   // 安装器写下的「客户端当时连的那对地址」就在技能根目录里。授权状态目录按这对
@@ -25,7 +26,6 @@ const runtime = createExternalSkillRuntime({
   stateName: "xsai",
   defaultScopes: FULL_SCOPES
 });
-const { readState, removeState, tokenFromRefresh, login } = runtime;
 
 function parseQueryArgs(argv) {
   const args = { _: [] };
@@ -42,27 +42,35 @@ function parseQueryArgs(argv) {
 }
 
 function normalizeQueryError(error) {
+  const authError = runtime.normalizeAuthError(error);
+  if (authError) return authError;
   const code = String(error?.code || "query_failed").replace(/[^a-z0-9_\-]/gi, "_").slice(0, 64);
-  const known = new Set(["auth_required", "auth_recovery_required", "auth_busy", "unsupported_command", "invalid_request", "invalid_scope", "scope_required", "not_found", "timeout"]);
+  const known = new Set(["unsupported_command", "invalid_request", "not_found", "timeout"]);
   return { code, message: known.has(code) ? String(error.message || "请求失败") : "查询服务暂时不可用，请稍后重试。" };
 }
-async function token(fetchImpl = globalThis.fetch) { return tokenFromRefresh(await readState(), fetchImpl); }
+
 async function request(pathname, params, fetchImpl = globalThis.fetch) {
-  const accessToken = await token(fetchImpl); const url = new URL(runtime.endpoint(runtime.baseUrl(), pathname)); Object.entries(params || {}).forEach(([key, value]) => { if (value !== undefined && value !== "") url.searchParams.set(key, String(value)); });
-  return runtime.fetchJson(url, { headers: { accept: "application/json", authorization: `Bearer ${accessToken}` } }, fetchImpl);
+  const search = new URLSearchParams();
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined && value !== "") search.set(key, String(value));
+  });
+  const qs = search.toString();
+  const targetPath = qs ? `${pathname}?${qs}` : pathname;
+  return runtime.authorizedRequest(targetPath, { fetchImpl });
 }
+
 async function main(argv = process.argv.slice(2), fetchImpl = globalThis.fetch) {
   const args = parseQueryArgs(argv);
   if (args.command === "help") return { usage: "xsai-query auth|models|balance|usage|rankings|requests|errors" };
-  if (args.command === "auth" && args.subcommand === "login") return login(args, fetchImpl);
-  if (args.command === "auth" && args.subcommand === "status") { const state = await readState(); const scopes = Array.isArray(state?.scopes) ? state.scopes : String(state?.scopes || "").split(/\s+/).filter(Boolean); return state ? { status: "configured", scopes } : { status: "signed_out" }; }
-  if (args.command === "auth" && args.subcommand === "logout") { await removeState(); return { status: "signed_out" }; }
+  if (args.command === "auth") return runtime.handleAuthCommand(args, fetchImpl);
   if (args.command === "models") return request("/v1/models", {}, fetchImpl);
   const paths = { balance: "/v1/relay/query/balance", usage: "/v1/relay/query/usage", rankings: "/v1/relay/query/rankings", requests: "/v1/relay/query/requests", errors: "/v1/relay/query/errors" };
   const params = args.command === "usage" || args.command === "rankings" ? { range: args.range || "30d" } : args.command === "requests" ? { days: args.days || 30, limit: args.limit || 50, before: args.before } : { limit: args.limit || 50 };
   return (await request(paths[args.command], params, fetchImpl)).data;
 }
+
 export { main, normalizeQueryError, parseQueryArgs };
+
 // 入口判断必须走 pathToFileURL：`file://${process.argv[1]}` 只在「纯 ASCII、无空格、
 // POSIX 绝对路径」下才碰巧成立。含空格或中文时 import.meta.url 是百分号编码的
 // (%20)，Windows 上 argv[1] 是 C:\... 而 import.meta.url 是 file:///C:/... ——
