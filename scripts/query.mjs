@@ -6,6 +6,9 @@ import { createExternalSkillRuntime } from "../runtime/runtime.mjs";
 
 const CLIENT_ID = "xsai-external-skills";
 const CONSUMER_CLIENT_ID = "xsai-relay-skill";
+const SKILL_ID = "xsai-relay-query-skill";
+const SKILL_VERSION = "1.4.1";
+const SKILL_REPOSITORY = "ly1713/xsai-relay-query-skill";
 const BASE_URL = process.env.XSAI_QUERY_BASE_URL || "https://api.xsai5.xyz";
 const AUTH_BASE_URL = process.env.XSAI_QUERY_AUTH_BASE_URL || "https://xsai5.xyz";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -17,6 +20,9 @@ const runtime = createExternalSkillRuntime({
   clientId: CLIENT_ID,
   consumerClientId: CONSUMER_CLIENT_ID,
   cliCommand: "node scripts/query.mjs",
+  skillId: SKILL_ID,
+  skillVersion: SKILL_VERSION,
+  skillRepository: SKILL_REPOSITORY,
   defaultBaseUrl: BASE_URL,
   defaultAuthBaseUrl: AUTH_BASE_URL,
   // 安装器写下的「客户端当时连的那对地址」就在技能根目录里。授权状态目录按这对
@@ -63,13 +69,15 @@ async function main(argv = process.argv.slice(2), fetchImpl = globalThis.fetch) 
   const args = parseQueryArgs(argv);
   if (args.command === "help") return { usage: "xsai-query auth|models|balance|usage|rankings|requests|errors" };
   if (args.command === "auth") return runtime.handleAuthCommand(args, fetchImpl);
-  if (args.command === "models") return request("/v1/models", {}, fetchImpl);
+  if (args.command === "models") return runtime.attachUpdateNotice(await request("/v1/models", {}, fetchImpl), { fetchImpl });
   const paths = { balance: "/v1/relay/query/balance", usage: "/v1/relay/query/usage", rankings: "/v1/relay/query/rankings", requests: "/v1/relay/query/requests", errors: "/v1/relay/query/errors" };
   const params = args.command === "usage" || args.command === "rankings" ? { range: args.range || "30d" } : args.command === "requests" ? { days: args.days || 30, limit: args.limit || 50, before: args.before } : { limit: args.limit || 50 };
-  return (await request(paths[args.command], params, fetchImpl)).data;
+  const data = (await request(paths[args.command], params, fetchImpl)).data;
+  if (args.command === "balance") return runtime.attachUpdateNotice(data, { fetchImpl });
+  return data;
 }
 
-export { main, normalizeQueryError, parseQueryArgs };
+export { SKILL_VERSION, main, normalizeQueryError, parseQueryArgs };
 
 // 入口判断必须走 pathToFileURL：`file://${process.argv[1]}` 只在「纯 ASCII、无空格、
 // POSIX 绝对路径」下才碰巧成立。含空格或中文时 import.meta.url 是百分号编码的

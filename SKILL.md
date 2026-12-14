@@ -30,3 +30,9 @@ node scripts/query.mjs errors --limit 50
 - 命令返回 `auth_required` 时，说明当前设备还没有星算账户授权。先运行 `node scripts/query.mjs auth login`，把输出里的验证地址和用户码原样展示给用户，等用户完成浏览器授权后重试。
 - 命令返回 `auth_recovery_required` 时，说明授权已过期、被撤销、刷新中断或账户已切换。运行同一条 `auth login` 重新授权，不要声称服务故障。
 - 两种情况下都停止估算或编造余额、用量和错误数据。
+
+## 版本更新提示
+
+- 运行 `models`、`balance` 或 `auth status` 时，脚本每 24 小时最多静默比对一次星算目录版本（超时 1.5 秒、失败静默跳过，绝不阻塞查询）。
+- 若输出包含 `update_notice`，**先完整回答用户的查询请求**，再在答复结尾顺带提醒用户有新版及一键更新方式，绝不打断干活，也绝不擅自修改本地脚本。
+- 如需关闭自动检查，可设置环境变量 `XSAI_DISABLE_UPDATE_CHECK=1`。

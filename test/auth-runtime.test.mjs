@@ -8,10 +8,11 @@ import { test } from "node:test";
 import {
   createExternalSkillRuntime,
   isFatalAuthError,
+  isNewerVersion,
   isScopeError,
   parseScopes
 } from "../runtime/runtime.mjs";
-import { main as queryMain, normalizeQueryError } from "../scripts/query.mjs";
+import { SKILL_VERSION, main as queryMain, normalizeQueryError } from "../scripts/query.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -37,7 +38,7 @@ test("query 接入 runtime.authorizedRequest：401 识别、403 scope_required �
     await assert.rejects(() => queryMain(["auth"]), (err) => err.code === "invalid_request");
 
     // 1. 无状态时 auth status 如实返回 signed_out
-    assert.equal((await queryMain(["auth", "status"])).status, "signed_out");
+    assert.equal((await withEnv("XSAI_DISABLE_UPDATE_CHECK", "1", () => queryMain(["auth", "status"]))).status, "signed_out");
 
     // 2. 逗号分隔 scopes + auth_recovery_required 如实反馈
     fs.writeFileSync(path.join(dir, "auth.json"), JSON.stringify({
@@ -47,7 +48,7 @@ test("query 接入 runtime.authorizedRequest：401 识别、403 scope_required �
       auth_recovery_required: true,
       scopes: "media.query_balance,media.list_models"
     }));
-    const recStatus = await queryMain(["auth", "status"]);
+    const recStatus = await withEnv("XSAI_DISABLE_UPDATE_CHECK", "1", () => queryMain(["auth", "status"]));
     assert.equal(recStatus.status, "auth_recovery_required");
     assert.deepEqual(recStatus.scopes, ["media.query_balance", "media.list_models"]);
     assert.ok(recStatus.missing_scopes.includes("media.query_usage"));
@@ -144,9 +145,12 @@ test("query 接入 runtime.authorizedRequest：401 识别、403 scope_required �
 });
 
 test("query plugin-catalog.json 声明 auth=oauth 且运行时版本与文件清单完整", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
   const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "plugin-catalog.json"), "utf8"));
+  assert.equal(SKILL_VERSION, pkg.version);
+  assert.equal(catalog.version, pkg.version);
   assert.equal(catalog.auth, "oauth");
-  assert.equal(catalog.runtime_version, "0.6.0");
+  assert.equal(catalog.runtime_version, "0.7.0");
   for (const rel of catalog?.install_payload?.files || []) {
     assert.ok(fs.existsSync(path.join(ROOT, rel)), `清单文件缺失: ${rel}`);
   }
@@ -162,4 +166,49 @@ test("query plugin-catalog.json 声明 auth=oauth 且运行时版本与文件清
   assert.equal(typeof rt.handleAuthCommand, "function");
   assert.equal(typeof rt.getAuthStatus, "function");
   assert.equal(typeof rt.normalizeAuthError, "function");
+  assert.equal(typeof rt.checkForUpdate, "function");
+  assert.equal(typeof rt.attachUpdateNotice, "function");
+});
+
+test("query 命令行 24 小时无感版本提醒与缓存降级", async () => {
+  assert.equal(isNewerVersion("1.5.0", SKILL_VERSION), true);
+  assert.equal(isNewerVersion("1.0.0", SKILL_VERSION), false);
+
+  const dir = makeTempDir("xsai-query-update-");
+  let clock = 1_700_000_000_000;
+  const rt = createExternalSkillRuntime({
+    clientId: "xsai-external-skills",
+    consumerClientId: "xsai-relay-skill",
+    skillId: "xsai-relay-query-skill",
+    skillVersion: SKILL_VERSION,
+    skillRepository: "ly1713/xsai-relay-query-skill",
+    updateCheckTtlMs: 24 * 60 * 60 * 1000,
+    updateCheckTimeoutMs: 120,
+    defaultBaseUrl: "https://api.xsai5.xyz",
+    defaultAuthBaseUrl: "https://xsai5.xyz",
+    stateEnv: "XSAI_QUERY_UPDATE_TEST_DIR",
+    stateName: "xsai",
+    now: () => clock
+  });
+  await withEnv("XSAI_QUERY_UPDATE_TEST_DIR", dir, async () => {
+    await withEnv("XSAI_DISABLE_UPDATE_CHECK", undefined, async () => {
+      const bal = await rt.attachUpdateNotice({ balance_cny: 10 }, {
+        force: true,
+        fetchImpl: async () => new Response(JSON.stringify({
+          updates: [{ plugin_id: "xsai-relay-query-skill", current_version: SKILL_VERSION, latest_version: "1.5.0" }]
+        }), { status: 200 })
+      });
+      assert.equal(bal.balance_cny, 10);
+      assert.equal(bal.update_notice.latest_version, "1.5.0");
+      assert.equal(bal.update_notice.release_url, "https://github.com/ly1713/xsai-relay-query-skill/releases/tag/v1.5.0");
+
+      const cached = await rt.checkForUpdate({ fetchImpl: async () => { throw new Error("should use cache"); } });
+      assert.equal(cached.latest_version, "1.5.0");
+
+      clock += 24 * 60 * 60 * 1000 + 1;
+      const errSilent = await rt.checkForUpdate({ force: true, fetchImpl: async () => { throw new TypeError("net down"); } });
+      assert.equal(errSilent, null);
+    });
+  });
+  fs.rmSync(dir, { recursive: true, force: true });
 });
