@@ -7,12 +7,12 @@ import { createExternalSkillRuntime } from "../runtime/runtime.mjs";
 const CLIENT_ID = "xsai-external-skills";
 const CONSUMER_CLIENT_ID = "xsai-relay-skill";
 const SKILL_ID = "xsai-relay-query-skill";
-const SKILL_VERSION = "1.4.1";
+const SKILL_VERSION = "1.5.0";
 const SKILL_REPOSITORY = "ly1713/xsai-relay-query-skill";
 const BASE_URL = process.env.XSAI_QUERY_BASE_URL || "https://api.xsai5.xyz";
 const AUTH_BASE_URL = process.env.XSAI_QUERY_AUTH_BASE_URL || "https://xsai5.xyz";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const ALLOWED = new Set(["models", "balance", "usage", "rankings", "requests", "errors", "help", "auth"]);
+const ALLOWED = new Set(["models", "balance", "usage", "rankings", "requests", "errors", "help", "auth", "check-update", "upgrade", "update"]);
 // 只读查询套件需要的全部权限;不带 --scope 时按这个申请,否则用户第一次
 // 查余额就会撞 403 而不得不重新授权一遍。
 const FULL_SCOPES = ["media.list_models", "media.read_capabilities", "media.query_balance", "media.query_usage", "media.query_rankings", "media.query_requests", "media.query_errors"];
@@ -39,8 +39,25 @@ function parseQueryArgs(argv) {
     const token = String(argv[i]);
     if (!token.startsWith("--")) { args._.push(token); continue; }
     const body = token.slice(2); const equal = body.indexOf("=");
-    if (equal >= 0) args[body.slice(0, equal)] = body.slice(equal + 1);
-    else args[body] = argv[i + 1] && !String(argv[i + 1]).startsWith("--") ? argv[++i] : true;
+    if (equal >= 0) {
+      const name = body.slice(0, equal);
+      const val = body.slice(equal + 1);
+      if (name === "force") {
+        const lower = val.trim().toLowerCase();
+        if (["true", "1", "yes", "on"].includes(lower)) args.force = true;
+        else if (["false", "0", "no", "off"].includes(lower)) args.force = false;
+        else throw Object.assign(new Error(`--force 只接受 true/false，收到 ${JSON.stringify(val)}`), { code: "invalid_request" });
+      } else {
+        args[name] = val;
+      }
+    } else if (body === "force") {
+      const next = argv[i + 1] === undefined ? undefined : String(argv[i + 1]).trim().toLowerCase();
+      if (next === "true" || next === "1" || next === "yes" || next === "on") { args.force = true; i += 1; }
+      else if (next === "false" || next === "0" || next === "no" || next === "off") { args.force = false; i += 1; }
+      else args.force = true;
+    } else {
+      args[body] = argv[i + 1] && !String(argv[i + 1]).startsWith("--") ? argv[++i] : true;
+    }
   }
   args.command = args._[0] || "help"; args.subcommand = args._[1] || "";
   if (!ALLOWED.has(args.command) || args.command === "topup" || args.command === "pay") throw Object.assign(new Error("只支持只读查询命令"), { code: "unsupported_command" });
@@ -67,13 +84,15 @@ async function request(pathname, params, fetchImpl = globalThis.fetch) {
 
 async function main(argv = process.argv.slice(2), fetchImpl = globalThis.fetch) {
   const args = parseQueryArgs(argv);
-  if (args.command === "help") return { usage: "xsai-query auth|models|balance|usage|rankings|requests|errors" };
+  if (args.command === "help") return { usage: "xsai-query auth|models|balance|usage|rankings|requests|errors|check-update|upgrade" };
   if (args.command === "auth") return runtime.handleAuthCommand(args, fetchImpl);
+  if (args.command === "check-update") return runtime.checkUpdateStatus({ fetchImpl });
+  if (args.command === "upgrade" || args.command === "update") return runtime.upgradeSkill({ force: args.force === true, fetchImpl });
   if (args.command === "models") return runtime.attachUpdateNotice(await request("/v1/models", {}, fetchImpl), { fetchImpl });
   const paths = { balance: "/v1/relay/query/balance", usage: "/v1/relay/query/usage", rankings: "/v1/relay/query/rankings", requests: "/v1/relay/query/requests", errors: "/v1/relay/query/errors" };
   const params = args.command === "usage" || args.command === "rankings" ? { range: args.range || "30d" } : args.command === "requests" ? { days: args.days || 30, limit: args.limit || 50, before: args.before } : { limit: args.limit || 50 };
   const data = (await request(paths[args.command], params, fetchImpl)).data;
-  if (args.command === "balance") return runtime.attachUpdateNotice(data, { fetchImpl });
+  if (args.command === "balance" || args.command === "usage" || args.command === "rankings") return runtime.attachUpdateNotice(data, { fetchImpl });
   return data;
 }
 

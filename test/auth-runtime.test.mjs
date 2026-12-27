@@ -150,7 +150,7 @@ test("query plugin-catalog.json 声明 auth=oauth 且运行时版本与文件清
   assert.equal(SKILL_VERSION, pkg.version);
   assert.equal(catalog.version, pkg.version);
   assert.equal(catalog.auth, "oauth");
-  assert.equal(catalog.runtime_version, "0.7.0");
+  assert.equal(catalog.runtime_version, "0.8.0");
   for (const rel of catalog?.install_payload?.files || []) {
     assert.ok(fs.existsSync(path.join(ROOT, rel)), `清单文件缺失: ${rel}`);
   }
@@ -167,11 +167,13 @@ test("query plugin-catalog.json 声明 auth=oauth 且运行时版本与文件清
   assert.equal(typeof rt.getAuthStatus, "function");
   assert.equal(typeof rt.normalizeAuthError, "function");
   assert.equal(typeof rt.checkForUpdate, "function");
+  assert.equal(typeof rt.checkUpdateStatus, "function");
+  assert.equal(typeof rt.upgradeSkill, "function");
   assert.equal(typeof rt.attachUpdateNotice, "function");
 });
 
 test("query 命令行 24 小时无感版本提醒与缓存降级", async () => {
-  assert.equal(isNewerVersion("1.5.0", SKILL_VERSION), true);
+  assert.equal(isNewerVersion("1.6.0", SKILL_VERSION), true);
   assert.equal(isNewerVersion("1.0.0", SKILL_VERSION), false);
 
   const dir = makeTempDir("xsai-query-update-");
@@ -195,15 +197,22 @@ test("query 命令行 24 小时无感版本提醒与缓存降级", async () => {
       const bal = await rt.attachUpdateNotice({ balance_cny: 10 }, {
         force: true,
         fetchImpl: async () => new Response(JSON.stringify({
-          updates: [{ plugin_id: "xsai-relay-query-skill", current_version: SKILL_VERSION, latest_version: "1.5.0" }]
+          updates: [{ plugin_id: "xsai-relay-query-skill", current_version: SKILL_VERSION, latest_version: "1.6.0" }]
         }), { status: 200 })
       });
       assert.equal(bal.balance_cny, 10);
-      assert.equal(bal.update_notice.latest_version, "1.5.0");
-      assert.equal(bal.update_notice.release_url, "https://github.com/ly1713/xsai-relay-query-skill/releases/tag/v1.5.0");
+      assert.equal(bal.update_notice.latest_version, "1.6.0");
+      assert.equal(bal.update_notice.release_url, "https://github.com/ly1713/xsai-relay-query-skill/releases/tag/v1.6.0");
 
       const cached = await rt.checkForUpdate({ fetchImpl: async () => { throw new Error("should use cache"); } });
-      assert.equal(cached.latest_version, "1.5.0");
+      assert.equal(cached.latest_version, "1.6.0");
+
+      const checkRes = await rt.checkUpdateStatus({
+        fetchImpl: async () => new Response(JSON.stringify({
+          updates: [{ plugin_id: "xsai-relay-query-skill", current_version: SKILL_VERSION, latest_version: "1.6.0" }]
+        }), { status: 200 })
+      });
+      assert.equal(checkRes.status, "update_available");
 
       clock += 24 * 60 * 60 * 1000 + 1;
       const errSilent = await rt.checkForUpdate({ force: true, fetchImpl: async () => { throw new TypeError("net down"); } });

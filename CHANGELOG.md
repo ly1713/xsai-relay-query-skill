@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 - 2026-12-27
+
+- **主动查更新与命令行一键自升级**：`runtime/runtime.mjs` 升级至 `0.8.0`（与生图/视频技能逐字节一致），新增 `check-update`（立即绕过 24h 缓存查新版本）和 `upgrade [--force]`（优先走星算镜像 `dl.xsai5.xyz`，回落 GitHub raw，校验仓库与标签并拒绝路径穿越与隐藏配置，全量暂存校验后原子覆盖，保留 `.xsai-runtime.json` 和 `auth.json`）。
+- **扩展无感更新提醒覆盖面**：在 `models`、`balance` 与 `auth status` 基础上，为 `usage` 和 `rankings` 一并接入 24 小时无感 `update_notice` 提醒；严格保持 `topup`/`pay` 禁止写入边界。
+- **元数据对齐**：`scripts/query.mjs` 导出 `SKILL_VERSION = "1.5.0"`。
+
 ## 1.4.1 - 2026-12-14
 
 - **命令行 24 小时无感版本提醒**：`runtime/runtime.mjs` 升级至 `0.7.0`（与生图/视频技能逐字节一致），在 `models`、`balance` 与 `auth status` 中每 24 小时最多静默检查一次星算插件目录版本（1.5 秒超时、断网/失败静默忽略、本地缓存于授权状态目录的 `update-check.json`、`XSAI_DISABLE_UPDATE_CHECK=1` 可关闭）；发现新版时附带 `update_notice` 字段，由 Agent 先完成查询后再顺带提醒升级。

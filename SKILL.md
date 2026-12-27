@@ -17,6 +17,8 @@ node scripts/query.mjs usage --range today|7d|30d|90d
 node scripts/query.mjs rankings --range 30d
 node scripts/query.mjs requests --limit 50 --days 30
 node scripts/query.mjs errors --limit 50
+node scripts/query.mjs check-update
+node scripts/query.mjs upgrade [--force]
 ```
 
 除 `auth login` 外，命令输出一行稳定 JSON。`auth login` 会先输出一行 `awaiting_browser`（验证地址与用户码），用户在浏览器批准后再输出一行 `authorized`。把验证地址和用户码原样展示给用户，等用户完成批准。
@@ -31,8 +33,8 @@ node scripts/query.mjs errors --limit 50
 - 命令返回 `auth_recovery_required` 时，说明授权已过期、被撤销、刷新中断或账户已切换。运行同一条 `auth login` 重新授权，不要声称服务故障。
 - 两种情况下都停止估算或编造余额、用量和错误数据。
 
-## 版本更新提示
+## 版本更新提示与自升级
 
-- 运行 `models`、`balance` 或 `auth status` 时，脚本每 24 小时最多静默比对一次星算目录版本（超时 1.5 秒、失败静默跳过，绝不阻塞查询）。
-- 若输出包含 `update_notice`，**先完整回答用户的查询请求**，再在答复结尾顺带提醒用户有新版及一键更新方式，绝不打断干活，也绝不擅自修改本地脚本。
-- 如需关闭自动检查，可设置环境变量 `XSAI_DISABLE_UPDATE_CHECK=1`。
+- 运行 `models`、`balance`、`usage`、`rankings` 或 `auth status` 时，脚本每 24 小时最多静默比对一次星算目录版本（超时 1.5 秒、失败静默跳过，绝不阻塞查询）。
+- 若输出包含 `update_notice`，**先完整回答用户的查询请求**，再在答复结尾顺带提醒用户有新版及更新方式（在星算助手更新，或征得用户同意后运行 `node scripts/query.mjs upgrade`），绝不打断干活，也**严禁未经用户确认擅自修改本地脚本**。
+- 可主动运行 `node scripts/query.mjs check-update` 立即查新版（绕过 24 小时缓存）；确认升级时运行 `node scripts/query.mjs upgrade`。如需关闭自动检查，可设置环境变量 `XSAI_DISABLE_UPDATE_CHECK=1`。
